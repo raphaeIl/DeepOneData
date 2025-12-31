@@ -1,0 +1,56 @@
+name: Download DeepOne Master Data
+
+on:
+  # Run every 3 days at 00:00 UTC
+  schedule:
+    - cron: '0 0 */3 * *'
+  
+  # Allow manual trigger
+  workflow_dispatch:
+
+jobs:
+  download-data:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: Download master data
+      run: |
+        python deepone_data_downloader.py
+    
+    - name: Check for changes
+      id: check_changes
+      run: |
+        git diff --quiet Tables/ || echo "changed=true" >> $GITHUB_OUTPUT
+    
+    - name: Commit and push if changed
+      if: steps.check_changes.outputs.changed == 'true'
+      run: |
+        git config --local user.email "github-actions[bot]@users.noreply.github.com"
+        git config --local user.name "github-actions[bot]"
+        git add Tables/
+        git commit -m "Update master data - $(date +'%Y-%m-%d %H:%M:%S')"
+        git push
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Upload artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: master-data-${{ github.run_number }}
+        path: Tables/
+        retention-days: 30
+
